@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Manga & Manhwa Tarjimon Pro (EN → UZ)</title>
   <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- PDF.js kutubxonasi -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <!-- Tesseract.js (Brauzer OCR) kutubxonasi -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -29,7 +27,7 @@
       line-height: 1.5;
       padding: 20px;
     }
-    .container { max-width: 1280px; margin: 0 auto; }
+    .container { max-width: 1320px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -42,13 +40,13 @@
     }
     h1 { font-size: 1.4rem; font-weight: 700; }
     .api-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    input[type="password"], input[type="text"], select {
+    input[type="password"], input[type="text"], input[type="number"], select {
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 8px 12px;
+      padding: 7px 10px;
       border-radius: 8px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       outline: none;
     }
     input:focus, select:focus { border-color: var(--primary); }
@@ -59,7 +57,7 @@
       padding: 8px 14px;
       border-radius: 8px;
       font-weight: 600;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       cursor: pointer;
       transition: 0.2s;
     }
@@ -73,7 +71,7 @@
       border: 2px dashed var(--border);
       background: var(--card);
       border-radius: 12px;
-      padding: 28px 20px;
+      padding: 26px 20px;
       text-align: center;
       cursor: pointer;
       transition: 0.2s;
@@ -118,11 +116,11 @@
 
     .workspace {
       display: grid;
-      grid-template-columns: 1fr 380px;
+      grid-template-columns: 1fr 410px;
       gap: 20px;
       align-items: start;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .workspace { grid-template-columns: 1fr; }
     }
     .canvas-wrapper {
@@ -144,22 +142,22 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
-      max-height: 82vh;
+      max-height: 84vh;
       overflow-y: auto;
     }
-    .sidebar h2 { font-size: 1.05rem; margin-bottom: 10px; }
+    .sidebar h2 { font-size: 1.05rem; margin-bottom: 8px; }
     .bubble-item {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
     .bubble-item small {
       display: block;
       color: var(--muted);
-      font-size: 0.75rem;
-      margin-bottom: 4px;
+      font-size: 0.74rem;
+      margin-bottom: 6px;
     }
     .bubble-item textarea {
       width: 100%;
@@ -171,7 +169,55 @@
       font-family: inherit;
       font-size: 0.88rem;
       resize: vertical;
-      min-height: 52px;
+      min-height: 50px;
+      margin-bottom: 8px;
+    }
+    .item-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .item-tools select {
+      flex: 1;
+      min-width: 120px;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+    }
+    .size-stepper {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 4px;
+    }
+    .size-stepper button {
+      padding: 2px 7px;
+      font-size: 0.8rem;
+      background: var(--border);
+      border-radius: 4px;
+    }
+    .size-stepper span {
+      font-size: 0.78rem;
+      min-width: 36px;
+      text-align: center;
+      color: var(--text);
+    }
+    .color-inputs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .color-inputs input[type="color"] {
+      width: 24px;
+      height: 24px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
     }
     .status {
       padding: 10px 14px;
@@ -208,7 +254,6 @@
       <input type="file" id="fileInput" accept="image/*,application/pdf" hidden />
     </div>
 
-    <!-- PDF sahifalar navigatsiyasi -->
     <div class="pdf-nav" id="pdfNav">
       <button id="prevPageBtn" class="secondary">⬅️ Oldingi</button>
       <span id="pageIndicator" style="font-weight: 600;">Sahifa: 1 / 1</span>
@@ -220,8 +265,8 @@
       <button id="translateBrowserBtn" class="warning">🌐 Brauzerda Tarjima (18+ / Cheklovsiz)</button>
 
       <div class="control-group">
-        <label for="fontSelect">Shrift:</label>
-        <select id="fontSelect">
+        <label for="globalFontSelect">Asosiy shrift:</label>
+        <select id="globalFontSelect">
           <option value="'Comic Neue', cursive">Komiks (Comic Neue)</option>
           <option value="'Inter', sans-serif">Zamonaviy (Inter)</option>
           <option value="Arial, sans-serif">Oddiy (Arial)</option>
@@ -232,7 +277,7 @@
 
       <div class="control-group">
         <label for="paddingRange">Tozalash:</label>
-        <input type="range" id="paddingRange" min="-5" max="15" value="2" />
+        <input type="range" id="paddingRange" min="-5" max="18" value="3" />
       </div>
 
       <button id="downloadBtn" class="success" style="margin-left: auto;" disabled>⬇️ Yuklab olish</button>
@@ -245,7 +290,7 @@
       <div class="sidebar">
         <h2>💬 Tarjima qilingan matnlar</h2>
         <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">
-          Matnni tahrirlasangiz rasm darhol yangilanadi:
+          Har bir matnning o'lchamini, shriftini va rangini alohida sozlashingiz mumkin:
         </p>
         <div id="bubblesList"></div>
       </div>
@@ -253,7 +298,6 @@
   </div>
 
   <script>
-    // PDF.js worker sozlash
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     const apiKeyInput = document.getElementById('apiKeyInput');
@@ -274,7 +318,7 @@
     const ctx = canvas.getContext('2d');
     const bubblesList = document.getElementById('bubblesList');
     const statusBox = document.getElementById('statusBox');
-    const fontSelect = document.getElementById('fontSelect');
+    const globalFontSelect = document.getElementById('globalFontSelect');
     const uploadFontBtn = document.getElementById('uploadFontBtn');
     const fontFileInput = document.getElementById('fontFileInput');
     const paddingRange = document.getElementById('paddingRange');
@@ -284,12 +328,17 @@
     let currentMimeType = 'image/jpeg';
     let translatedBlocks = [];
 
-    // PDF holati
     let pdfDoc = null;
     let currentPdfPage = 1;
     let totalPdfPages = 1;
 
-    // 1. Saqlangan API kalit va shriftlarni yuklash
+    // Mavjud shriftlar ro'yxati
+    let availableFonts = [
+      { label: 'Komiks (Comic Neue)', value: "'Comic Neue', cursive" },
+      { label: 'Zamonaviy (Inter)', value: "'Inter', sans-serif" },
+      { label: 'Oddiy (Arial)', value: "Arial, sans-serif" }
+    ];
+
     const savedKey = localStorage.getItem('gemini_manga_api_key');
     if (savedKey) apiKeyInput.value = savedKey;
 
@@ -300,13 +349,12 @@
       showStatus('API kalit brauzer xotirasiga saqlandi!', 'info');
     });
 
-    // Saqlangan maxsus shriftlarni tiklash
+    // Shriftlarni yuklash va ro'yxatlarni yangilash
     async function loadSavedFonts() {
       const savedFonts = JSON.parse(localStorage.getItem('custom_manga_fonts') || '[]');
       for (const f of savedFonts) {
         await registerFontFace(f.name, f.dataUrl, false);
       }
-      // GitHub'dagi fonts/ papkasida shrift bo'lsa avtomatik ulash (masalan: fonts/manga.ttf)
       try {
         const res = await fetch('fonts/manga.ttf', { method: 'HEAD' });
         if (res.ok) {
@@ -321,19 +369,23 @@
         await fontFace.load();
         document.fonts.add(fontFace);
 
-        if (![...fontSelect.options].some(o => o.value === `'${fontName}'`)) {
+        const fontVal = `'${fontName}'`;
+        if (!availableFonts.some(f => f.value === fontVal)) {
+          availableFonts.push({ label: `⭐ ${fontName}`, value: fontVal });
           const opt = document.createElement('option');
-          opt.value = `'${fontName}'`;
+          opt.value = fontVal;
           opt.textContent = `⭐ ${fontName}`;
-          fontSelect.appendChild(opt);
+          globalFontSelect.appendChild(opt);
         }
-        fontSelect.value = `'${fontName}'`;
-        renderCanvas();
 
         if (saveToStorage) {
+          globalFontSelect.value = fontVal;
+          translatedBlocks.forEach(b => b.font = fontVal);
           const savedFonts = JSON.parse(localStorage.getItem('custom_manga_fonts') || '[]');
           savedFonts.push({ name: fontName, dataUrl: url });
           localStorage.setItem('custom_manga_fonts', JSON.stringify(savedFonts));
+          renderSidebar();
+          renderCanvas();
         }
       } catch (err) {
         showStatus('Shriftni yuklashda xatolik: ' + err.message, 'error');
@@ -348,7 +400,7 @@
       const reader = new FileReader();
       reader.onload = async (ev) => {
         await registerFontFace(fontName, ev.target.result, true);
-        showStatus(`"${fontName}" shrifti yuklandi va saqlandi!`, 'info');
+        showStatus(`"${fontName}" shrifti yuklandi va barcha ro'yxatlarga qo'shildi!`, 'info');
       };
       reader.readAsDataURL(file);
     });
@@ -364,7 +416,7 @@
       statusBox.className = 'status';
     }
 
-    // 2. Rasm yoki PDF yuklash
+    // Rasm yoki PDF yuklash
     uploadZone.addEventListener('click', () => fileInput.click());
     uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
     uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
@@ -402,7 +454,7 @@
     async function renderPdfPage(pageNum) {
       showStatus(`⏳ PDF ${pageNum}-sahifa tayyorlanmoqda...`, 'info');
       const page = await pdfDoc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 2.0 }); // Yuqori sifat uchun 2x
+      const viewport = page.getViewport({ scale: 2.0 });
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
       tempCanvas.width = viewport.width;
@@ -441,7 +493,7 @@
       img.src = dataUrl;
     }
 
-    // 3A. GEMINI AI TARJIMA
+    // GEMINI AI TARJIMA
     translateGeminiBtn.addEventListener('click', async () => {
       const apiKey = apiKeyInput.value.trim();
       if (!apiKey) {
@@ -459,7 +511,7 @@ For each text block:
 3. Return tight bounding box [ymin, xmin, ymax, xmax] normalized 0 to 1000.
 4. Estimate bubble background color hex (e.g. "#ffffff" or "#000000") and text color ("#000000" or "#ffffff").
 
-Return ONLY a JSON array:
+Return ONLY a valid JSON array:
 [{"original":"...", "uzbek":"...", "box_2d":[ymin,xmin,ymax,xmax], "bg_color":"#ffffff", "text_color":"#000000"}]`;
 
       try {
@@ -492,7 +544,14 @@ Return ONLY a JSON array:
         }
 
         const rawText = candidate.content.parts[0].text;
-        translatedBlocks = JSON.parse(rawText);
+        const parsed = JSON.parse(rawText);
+        const defaultFont = globalFontSelect.value;
+
+        translatedBlocks = parsed.map(b => ({
+          ...b,
+          font: defaultFont,
+          fontSize: null // null = avtomatik moslashuv
+        }));
 
         if (!translatedBlocks.length) {
           showStatus('Matn topilmadi. "🌐 Brauzerda Tarjima" tugmasini sinab ko\'ring.', 'warn');
@@ -509,7 +568,7 @@ Return ONLY a JSON array:
       }
     });
 
-    // 3B. BRAUZERDA TARJIMA (Tesseract.js + Google/MyMemory Free API - Cheklovsiz)
+    // BRAUZERDA TARJIMA (18+ / Cheklovsiz)
     translateBrowserBtn.addEventListener('click', async () => {
       if (!originalImage) return;
       setLoading(true);
@@ -520,7 +579,6 @@ Return ONLY a JSON array:
         const { data } = await worker.recognize(canvas);
         await worker.terminate();
 
-        // Paragraflarni filtrlab olish
         const validBlocks = data.blocks.filter(b => {
           const clean = b.text.replace(/[^a-zA-Z]/g, '');
           return clean.length >= 2 && b.confidence > 45;
@@ -533,6 +591,7 @@ Return ONLY a JSON array:
         }
 
         showStatus(`⏳ ${validBlocks.length} ta matn topildi. O'zbek tiliga tarjima qilinmoqda...`, 'info');
+        const defaultFont = globalFontSelect.value;
         translatedBlocks = [];
 
         for (const block of validBlocks) {
@@ -550,7 +609,9 @@ Return ONLY a JSON array:
               (x1 / canvas.width) * 1000
             ],
             bg_color: '#ffffff',
-            text_color: '#000000'
+            text_color: '#000000',
+            font: defaultFont,
+            fontSize: null
           });
         }
 
@@ -583,20 +644,75 @@ Return ONLY a JSON array:
       translateBrowserBtn.disabled = isLoading;
     }
 
-    // 4. Yon panel va Canvas chizish
+    // Yon panel: Har bir matn uchun alohida shrift, o'lcham va rang boshqaruvi
     function renderSidebar() {
       bubblesList.innerHTML = '';
       translatedBlocks.forEach((block, index) => {
         const item = document.createElement('div');
         item.className = 'bubble-item';
+
+        const fontOptionsHtml = availableFonts.map(f =>
+          `<option value="${f.value}" ${block.font === f.value ? 'selected' : ''}>${f.label}</option>`
+        ).join('');
+
+        const sizeLabel = block.fontSize ? `${block.fontSize}px` : 'Avto';
+
         item.innerHTML = `
           <small>#${index + 1} Asl: ${block.original}</small>
           <textarea data-index="${index}">${block.uzbek}</textarea>
+          <div class="item-tools">
+            <select class="item-font" title="Shu matn uchun shrift">${fontOptionsHtml}</select>
+            <div class="size-stepper" title="Shrift o'lchami">
+              <button type="button" class="dec-size">−</button>
+              <span class="size-val">${sizeLabel}</span>
+              <button type="button" class="inc-size">+</button>
+            </div>
+            <div class="color-inputs">
+              <input type="color" class="bg-col" value="${block.bg_color || '#ffffff'}" title="Fon rangi" />
+              <input type="color" class="txt-col" value="${block.text_color || '#000000'}" title="Matn rangi" />
+            </div>
+          </div>
         `;
+
+        // Matn tahrirlash
         item.querySelector('textarea').addEventListener('input', (e) => {
           translatedBlocks[index].uzbek = e.target.value;
           renderCanvas();
         });
+
+        // Alohida shrift tanlash
+        item.querySelector('.item-font').addEventListener('change', (e) => {
+          translatedBlocks[index].font = e.target.value;
+          renderCanvas();
+        });
+
+        // O'lchamni kichraytirish
+        const sizeSpan = item.querySelector('.size-val');
+        item.querySelector('.dec-size').addEventListener('click', () => {
+          const current = translatedBlocks[index].fontSize || 18;
+          translatedBlocks[index].fontSize = Math.max(8, current - 2);
+          sizeSpan.textContent = `${translatedBlocks[index].fontSize}px`;
+          renderCanvas();
+        });
+
+        // O'lchamni kattalashtirish
+        item.querySelector('.inc-size').addEventListener('click', () => {
+          const current = translatedBlocks[index].fontSize || 18;
+          translatedBlocks[index].fontSize = Math.min(80, current + 2);
+          sizeSpan.textContent = `${translatedBlocks[index].fontSize}px`;
+          renderCanvas();
+        });
+
+        // Fon va matn rangi
+        item.querySelector('.bg-col').addEventListener('input', (e) => {
+          translatedBlocks[index].bg_color = e.target.value;
+          renderCanvas();
+        });
+        item.querySelector('.txt-col').addEventListener('input', (e) => {
+          translatedBlocks[index].text_color = e.target.value;
+          renderCanvas();
+        });
+
         bubblesList.appendChild(item);
       });
     }
@@ -607,7 +723,6 @@ Return ONLY a JSON array:
       ctx.drawImage(originalImage, 0, 0);
 
       const pad = parseInt(paddingRange.value, 10);
-      const selectedFont = fontSelect.value;
 
       translatedBlocks.forEach((block) => {
         if (!block.box_2d || block.box_2d.length !== 4) return;
@@ -623,25 +738,41 @@ Return ONLY a JSON array:
         ctx.roundRect(x, y, w, h, 10);
         ctx.fill();
 
-        drawWrappedText(ctx, block.uzbek, x + 4, y + 4, w - 8, h - 8, block.text_color || '#000000', selectedFont);
+        const blockFont = block.font || globalFontSelect.value;
+        drawWrappedText(
+          ctx,
+          block.uzbek,
+          x + 4,
+          y + 4,
+          w - 8,
+          h - 8,
+          block.text_color || '#000000',
+          blockFont,
+          block.fontSize
+        );
       });
     }
 
-    function drawWrappedText(ctx, text, x, y, maxWidth, maxHeight, color, fontFamily) {
+    function drawWrappedText(ctx, text, x, y, maxWidth, maxHeight, color, fontFamily, manualFontSize = null) {
       if (!text || maxWidth <= 10 || maxHeight <= 10) return;
       ctx.fillStyle = color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      let fontSize = Math.min(Math.floor(maxHeight / 2), 28);
-      const minFontSize = 9;
+      let fontSize = manualFontSize || Math.min(Math.floor(maxHeight / 2), 28);
       let lines = [];
 
-      while (fontSize >= minFontSize) {
+      if (manualFontSize) {
         ctx.font = `bold ${fontSize}px ${fontFamily}`;
         lines = wrapLines(ctx, text, maxWidth);
-        if (lines.length * (fontSize * 1.2) <= maxHeight) break;
-        fontSize--;
+      } else {
+        const minFontSize = 9;
+        while (fontSize >= minFontSize) {
+          ctx.font = `bold ${fontSize}px ${fontFamily}`;
+          lines = wrapLines(ctx, text, maxWidth);
+          if (lines.length * (fontSize * 1.2) <= maxHeight) break;
+          fontSize--;
+        }
       }
 
       const lineHeight = fontSize * 1.2;
@@ -670,7 +801,14 @@ Return ONLY a JSON array:
       return lines;
     }
 
-    fontSelect.addEventListener('change', renderCanvas);
+    // Asosiy shrift o'zgarganda barcha bloklarni yangilash
+    globalFontSelect.addEventListener('change', () => {
+      const newFont = globalFontSelect.value;
+      translatedBlocks.forEach(b => b.font = newFont);
+      renderSidebar();
+      renderCanvas();
+    });
+
     paddingRange.addEventListener('input', renderCanvas);
 
     downloadBtn.addEventListener('click', () => {
