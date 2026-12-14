@@ -29,7 +29,7 @@
       line-height: 1.5;
       padding: 20px;
     }
-    .container { max-width: 1320px; margin: 0 auto; }
+    .container { max-width: 1360px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -74,7 +74,7 @@
       border: 2px dashed var(--border);
       background: var(--card);
       border-radius: 12px;
-      padding: 24px 20px;
+      padding: 22px 20px;
       text-align: center;
       cursor: pointer;
       transition: 0.2s;
@@ -163,7 +163,7 @@
 
     .workspace {
       display: grid;
-      grid-template-columns: 1fr 410px;
+      grid-template-columns: 1fr 420px;
       gap: 20px;
       align-items: start;
     }
@@ -177,12 +177,15 @@
       padding: 14px;
       text-align: center;
       overflow-x: auto;
+      user-select: none;
     }
     canvas {
       max-width: 100%;
       height: auto;
       border-radius: 6px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      cursor: default;
+      touch-action: none;
     }
     .sidebar {
       background: var(--card);
@@ -192,20 +195,48 @@
       max-height: 84vh;
       overflow-y: auto;
     }
-    .sidebar h2 { font-size: 1.05rem; margin-bottom: 8px; }
+    .sidebar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .sidebar h2 { font-size: 1.05rem; }
     .bubble-item {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px;
       margin-bottom: 12px;
+      transition: 0.15s;
     }
-    .bubble-item small {
-      display: block;
-      color: var(--muted);
-      font-size: 0.74rem;
+    .bubble-item.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px #3b82f644;
+    }
+    .item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
       margin-bottom: 6px;
     }
+    .item-top small {
+      color: var(--muted);
+      font-size: 0.74rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .del-btn {
+      background: transparent;
+      color: #f87171;
+      border: 1px solid #ef444455;
+      padding: 2px 7px;
+      font-size: 0.74rem;
+      border-radius: 5px;
+    }
+    .del-btn:hover { background: #ef444422; }
     .bubble-item textarea {
       width: 100%;
       background: var(--card);
@@ -228,7 +259,7 @@
     }
     .item-tools select {
       flex: 1;
-      min-width: 120px;
+      min-width: 115px;
       padding: 4px 6px;
       font-size: 0.78rem;
     }
@@ -328,6 +359,7 @@
     <div class="controls" id="controlsBar" style="display: none;">
       <button id="translateGeminiBtn">✨ Shu sahifani (Gemini)</button>
       <button id="translateBrowserBtn" class="warning">🌐 Shu sahifani (Brauzer)</button>
+      <button id="addTextBtn" style="background: #8b5cf6;">➕ Matn qo'shish</button>
 
       <div class="control-group">
         <label for="globalFontSelect">Asosiy shrift:</label>
@@ -351,12 +383,15 @@
     <div class="workspace" id="workspace" style="display: none;">
       <div class="canvas-wrapper">
         <canvas id="mangaCanvas"></canvas>
+        <p style="font-size: 0.78rem; color: var(--muted); margin-top: 8px;">
+          💡 Maslahat: Rasm ustidagi matnni bosib istalgan joyga surishingiz yoki o'ng pastki burchagidan tortib o'lchamini o'zgartirishingiz mumkin.
+        </p>
       </div>
       <div class="sidebar">
-        <h2>💬 Tarjima qilingan matnlar</h2>
-        <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">
-          Har bir matnni o'zgartirsangiz, o'sha sahifa xotirasida avtomatik saqlanadi:
-        </p>
+        <div class="sidebar-header">
+          <h2>💬 Matn bloklari</h2>
+          <button id="addTextSideBtn" style="background: #8b5cf6; padding: 5px 10px; font-size: 0.78rem;">➕ Yangi matn</button>
+        </div>
         <div id="bubblesList"></div>
       </div>
     </div>
@@ -385,6 +420,8 @@
     const controlsBar = document.getElementById('controlsBar');
     const translateGeminiBtn = document.getElementById('translateGeminiBtn');
     const translateBrowserBtn = document.getElementById('translateBrowserBtn');
+    const addTextBtn = document.getElementById('addTextBtn');
+    const addTextSideBtn = document.getElementById('addTextSideBtn');
     const downloadBtn = document.getElementById('downloadBtn');
     const workspace = document.getElementById('workspace');
     const canvas = document.getElementById('mangaCanvas');
@@ -400,6 +437,13 @@
     let currentBase64 = '';
     let currentMimeType = 'image/jpeg';
     let translatedBlocks = [];
+
+    // Interaktiv tanlash, surish va cho'zish holati
+    let selectedBlockIndex = -1;
+    let dragMode = null; // 'move' | 'resize'
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let initialBox = null;
 
     let pdfDoc = null;
     let currentPdfPage = 1;
@@ -503,6 +547,7 @@
     async function handleFile(file) {
       hideStatus();
       pagesStore = {};
+      selectedBlockIndex = -1;
       if (file.type === 'application/pdf') {
         showStatus('⏳ PDF fayl ochilmoqda...', 'info');
         const arrayBuffer = await file.arrayBuffer();
@@ -524,9 +569,7 @@
     }
 
     async function getPdfPageDataUrl(pageNum) {
-      if (pagesStore[pageNum]?.dataUrl) {
-        return pagesStore[pageNum].dataUrl;
-      }
+      if (pagesStore[pageNum]?.dataUrl) return pagesStore[pageNum].dataUrl;
       const page = await pdfDoc.getPage(pageNum);
       const viewport = page.getViewport({ scale: 1.8 });
       const tempCanvas = document.createElement('canvas');
@@ -542,6 +585,7 @@
 
     async function showPdfPage(pageNum) {
       currentPdfPage = pageNum;
+      selectedBlockIndex = -1;
       const dataUrl = await getPdfPageDataUrl(pageNum);
       const stored = pagesStore[pageNum] || { blocks: [], translated: false };
 
@@ -570,12 +614,8 @@
       }
     }
 
-    prevPageBtn.addEventListener('click', () => {
-      if (currentPdfPage > 1) showPdfPage(currentPdfPage - 1);
-    });
-    nextPageBtn.addEventListener('click', () => {
-      if (currentPdfPage < totalPdfPages) showPdfPage(currentPdfPage + 1);
-    });
+    prevPageBtn.addEventListener('click', () => { if (currentPdfPage > 1) showPdfPage(currentPdfPage - 1); });
+    nextPageBtn.addEventListener('click', () => { if (currentPdfPage < totalPdfPages) showPdfPage(currentPdfPage + 1); });
 
     function loadImageFromDataUrl(dataUrl, blocks = []) {
       currentBase64 = dataUrl.split(',')[1];
@@ -593,7 +633,162 @@
       img.src = dataUrl;
     }
 
-    // Gemini API so'rovi (429 Rate Limit bo'lsa avtomatik kutib qayta urinadi)
+    // YANGI MATN QO'SHISH (ibisPaint X uslubida)
+    function addNewCustomTextBlock() {
+      if (!originalImage) return;
+      const newBlock = {
+        original: 'Qo\'lda qo\'shilgan matn',
+        uzbek: 'Yangi matn',
+        box_2d: [420, 350, 540, 650], // Sahifa markazida
+        bg_color: '#ffffff',
+        text_color: '#000000',
+        font: globalFontSelect.value,
+        fontSize: null
+      };
+      translatedBlocks.push(newBlock);
+      selectedBlockIndex = translatedBlocks.length - 1;
+      saveCurrentPageState();
+      renderSidebar();
+      renderCanvas();
+
+      // Yangi qo'shilgan blok matnini darhol tahrirlash uchun fokus berish
+      const textareas = bubblesList.querySelectorAll('textarea');
+      if (textareas.length) {
+        const lastTa = textareas[textareas.length - 1];
+        lastTa.focus();
+        lastTa.select();
+      }
+    }
+
+    addTextBtn.addEventListener('click', addNewCustomTextBlock);
+    addTextSideBtn.addEventListener('click', addNewCustomTextBlock);
+
+    // SICHQONCHA BILAN SURISH VA O'LCHAMINI O'ZGARTIRISH (Canvas Events)
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    }
+
+    function getBlockPixelRect(block) {
+      const pad = parseInt(paddingRange.value, 10);
+      const [ymin, xmin, ymax, xmax] = block.box_2d;
+      return {
+        x: (xmin / 1000) * canvas.width - pad,
+        y: (ymin / 1000) * canvas.height - pad,
+        w: ((xmax - xmin) / 1000) * canvas.width + pad * 2,
+        h: ((ymax - ymin) / 1000) * canvas.height + pad * 2
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!originalImage) return;
+      const pos = getCanvasCoords(e);
+      const handleRadius = Math.max(14, canvas.width * 0.015);
+
+      // 1. Avval tanlangan blokning o'ng pastki burchagidagi resize nuqtasini tekshiramiz
+      if (selectedBlockIndex >= 0 && translatedBlocks[selectedBlockIndex]) {
+        const r = getBlockPixelRect(translatedBlocks[selectedBlockIndex]);
+        const hx = r.x + r.w;
+        const hy = r.y + r.h;
+        if (Math.hypot(pos.x - hx, pos.y - hy) <= handleRadius) {
+          dragMode = 'resize';
+          dragStartX = pos.x;
+          dragStartY = pos.y;
+          initialBox = [...translatedBlocks[selectedBlockIndex].box_2d];
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+
+      // 2. Qaysi matn bloki bosilganini tekshiramiz (yuqoridagidan pastga)
+      let hitIndex = -1;
+      for (let i = translatedBlocks.length - 1; i >= 0; i--) {
+        const r = getBlockPixelRect(translatedBlocks[i]);
+        if (pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h) {
+          hitIndex = i;
+          break;
+        }
+      }
+
+      selectedBlockIndex = hitIndex;
+      if (hitIndex >= 0) {
+        dragMode = 'move';
+        dragStartX = pos.x;
+        dragStartY = pos.y;
+        initialBox = [...translatedBlocks[hitIndex].box_2d];
+        canvas.setPointerCapture(e.pointerId);
+      }
+      renderSidebar();
+      renderCanvas();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!originalImage) return;
+      const pos = getCanvasCoords(e);
+
+      if (!dragMode) {
+        // Kursorni moslash
+        let cursor = 'default';
+        const handleRadius = Math.max(14, canvas.width * 0.015);
+        if (selectedBlockIndex >= 0 && translatedBlocks[selectedBlockIndex]) {
+          const r = getBlockPixelRect(translatedBlocks[selectedBlockIndex]);
+          if (Math.hypot(pos.x - (r.x + r.w), pos.y - (r.y + r.h)) <= handleRadius) {
+            cursor = 'nwse-resize';
+          }
+        }
+        if (cursor === 'default') {
+          for (let i = translatedBlocks.length - 1; i >= 0; i--) {
+            const r = getBlockPixelRect(translatedBlocks[i]);
+            if (pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h) {
+              cursor = 'move';
+              break;
+            }
+          }
+        }
+        canvas.style.cursor = cursor;
+        return;
+      }
+
+      const dxNorm = ((pos.x - dragStartX) / canvas.width) * 1000;
+      const dyNorm = ((pos.y - dragStartY) / canvas.height) * 1000;
+      const [ymin, xmin, ymax, xmax] = initialBox;
+
+      if (dragMode === 'move') {
+        const hNorm = ymax - ymin;
+        const wNorm = xmax - xmin;
+        let newYmin = Math.max(0, Math.min(1000 - hNorm, ymin + dyNorm));
+        let newXmin = Math.max(0, Math.min(1000 - wNorm, xmin + dxNorm));
+        translatedBlocks[selectedBlockIndex].box_2d = [
+          newYmin,
+          newXmin,
+          newYmin + hNorm,
+          newXmin + wNorm
+        ];
+      } else if (dragMode === 'resize') {
+        const newYmax = Math.min(1000, Math.max(ymin + 20, ymax + dyNorm));
+        const newXmax = Math.min(1000, Math.max(xmin + 20, xmax + dxNorm));
+        translatedBlocks[selectedBlockIndex].box_2d = [ymin, xmin, newYmax, newXmax];
+      }
+
+      renderCanvas();
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (dragMode) {
+        dragMode = null;
+        saveCurrentPageState();
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    });
+
+    // Gemini API so'rovi
     async function callGeminiForImage(base64Data, mimeType, retryCount = 0) {
       const apiKey = apiKeyInput.value.trim();
       const selectedModel = modelSelect.value;
@@ -624,7 +819,6 @@ Return ONLY a valid JSON array (if no text exists, return []):
         })
       });
 
-      // Agar daqiqalik limit (429) tugagan bo'lsa, 15 soniya kutib qayta urinamiz
       if (response.status === 429 && retryCount < 3) {
         progressText.textContent = `⏳ API limiti (429): 15 soniya kutilmoqda va qayta uriniladi...`;
         await new Promise(r => setTimeout(r, 15000));
@@ -685,7 +879,6 @@ Return ONLY a valid JSON array (if no text exists, return []):
       return result;
     }
 
-    // BARCHA SAHIFALARNI TARJIMA QILISH (GEMINI)
     translateAllGeminiBtn.addEventListener('click', async () => {
       if (!pdfDoc) return;
       const apiKey = apiKeyInput.value.trim();
@@ -702,7 +895,6 @@ Return ONLY a valid JSON array (if no text exists, return []):
           showStatus(`⏹ Jarayon to'xtatildi. ${successCount} / ${totalPdfPages} sahifa tarjima qilingan.`, 'warn');
           break;
         }
-
         if (pagesStore[p]?.translated) {
           progressFill.style.width = `${Math.round((p / totalPdfPages) * 100)}%`;
           continue;
@@ -726,8 +918,6 @@ Return ONLY a valid JSON array (if no text exists, return []):
 
           successCount++;
           if (currentPdfPage === p) await showPdfPage(p);
-
-          // Bepul API limitiga tushmaslik uchun 2 soniya kutish
           await new Promise(r => setTimeout(r, 2000));
         } catch (err) {
           hadError = true;
@@ -746,7 +936,6 @@ Return ONLY a valid JSON array (if no text exists, return []):
       setLoading(false);
     });
 
-    // BARCHA SAHIFALARNI TARJIMA QILISH (BRAUZER 18+)
     translateAllBrowserBtn.addEventListener('click', async () => {
       if (!pdfDoc) return;
       stopBatchFlag = false;
@@ -799,6 +988,7 @@ Return ONLY a valid JSON array (if no text exists, return []):
           showStatus('⚠️ Gemini bu sahifani chekladi (18+). "🌐 Shu sahifani (Brauzer)" tugmasini bosing!', 'warn');
         } else {
           translatedBlocks = res.blocks;
+          selectedBlockIndex = -1;
           saveCurrentPageState();
           renderSidebar();
           renderCanvas();
@@ -818,6 +1008,7 @@ Return ONLY a valid JSON array (if no text exists, return []):
       try {
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         translatedBlocks = await callBrowserOcrForDataUrl(dataUrl);
+        selectedBlockIndex = -1;
         saveCurrentPageState();
         renderSidebar();
         renderCanvas();
@@ -853,7 +1044,7 @@ Return ONLY a valid JSON array (if no text exists, return []):
       bubblesList.innerHTML = '';
       translatedBlocks.forEach((block, index) => {
         const item = document.createElement('div');
-        item.className = 'bubble-item';
+        item.className = 'bubble-item' + (index === selectedBlockIndex ? ' active' : '');
 
         const fontOptionsHtml = availableFonts.map(f =>
           `<option value="${f.value}" ${block.font === f.value ? 'selected' : ''}>${f.label}</option>`
@@ -862,7 +1053,10 @@ Return ONLY a valid JSON array (if no text exists, return []):
         const sizeLabel = block.fontSize ? `${block.fontSize}px` : 'Avto';
 
         item.innerHTML = `
-          <small>#${index + 1} Asl: ${block.original}</small>
+          <div class="item-top">
+            <small>#${index + 1} ${block.original}</small>
+            <button type="button" class="del-btn" title="O'chirish">🗑️</button>
+          </div>
           <textarea data-index="${index}">${block.uzbek}</textarea>
           <div class="item-tools">
             <select class="item-font" title="Shu matn uchun shrift">${fontOptionsHtml}</select>
@@ -877,6 +1071,25 @@ Return ONLY a valid JSON array (if no text exists, return []):
             </div>
           </div>
         `;
+
+        // Kartochka bosilganda rasm ustida ham o'sha blokni belgilash
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.del-btn')) return;
+          if (selectedBlockIndex !== index) {
+            selectedBlockIndex = index;
+            renderSidebar();
+            renderCanvas();
+          }
+        });
+
+        item.querySelector('.del-btn').addEventListener('click', () => {
+          translatedBlocks.splice(index, 1);
+          if (selectedBlockIndex === index) selectedBlockIndex = -1;
+          else if (selectedBlockIndex > index) selectedBlockIndex--;
+          saveCurrentPageState();
+          renderSidebar();
+          renderCanvas();
+        });
 
         item.querySelector('textarea').addEventListener('input', (e) => {
           translatedBlocks[index].uzbek = e.target.value;
@@ -922,12 +1135,12 @@ Return ONLY a valid JSON array (if no text exists, return []):
       });
     }
 
-    function drawBlocksOnContext(targetCtx, imgObj, blocksListToDraw) {
+    function drawBlocksOnContext(targetCtx, imgObj, blocksListToDraw, showSelection = false) {
       targetCtx.clearRect(0, 0, imgObj.width, imgObj.height);
       targetCtx.drawImage(imgObj, 0, 0);
       const pad = parseInt(paddingRange.value, 10);
 
-      blocksListToDraw.forEach((block) => {
+      blocksListToDraw.forEach((block, idx) => {
         if (!block.box_2d || block.box_2d.length !== 4) return;
         const [ymin, xmin, ymax, xmax] = block.box_2d;
 
@@ -953,12 +1166,32 @@ Return ONLY a valid JSON array (if no text exists, return []):
           blockFont,
           block.fontSize
         );
+
+        // Tanlangan blok uchun ibisPaint uslubidagi ko'k ramka va burchak nuqtasi
+        if (showSelection && idx === selectedBlockIndex) {
+          targetCtx.save();
+          targetCtx.strokeStyle = '#3b82f6';
+          targetCtx.lineWidth = Math.max(2, imgObj.width * 0.0025);
+          targetCtx.setLineDash([6, 4]);
+          targetCtx.strokeRect(x, y, w, h);
+
+          targetCtx.setLineDash([]);
+          targetCtx.fillStyle = '#3b82f6';
+          const rSize = Math.max(7, imgObj.width * 0.008);
+          targetCtx.beginPath();
+          targetCtx.arc(x + w, y + h, rSize, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.strokeStyle = '#ffffff';
+          targetCtx.lineWidth = 2;
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
       });
     }
 
     function renderCanvas() {
       if (!originalImage) return;
-      drawBlocksOnContext(ctx, originalImage, translatedBlocks);
+      drawBlocksOnContext(ctx, originalImage, translatedBlocks, true);
     }
 
     function drawWrappedText(targetCtx, text, x, y, maxWidth, maxHeight, color, fontFamily, manualFontSize = null) {
@@ -1019,12 +1252,15 @@ Return ONLY a valid JSON array (if no text exists, return []):
 
     paddingRange.addEventListener('input', renderCanvas);
 
+    // Yuklab olishda ko'k tanlash ramkasini olib tashlab toza rasm saqlaymiz
     downloadBtn.addEventListener('click', () => {
+      drawBlocksOnContext(ctx, originalImage, translatedBlocks, false);
       const link = document.createElement('a');
       const suffix = pdfDoc ? `-sahifa-${currentPdfPage}` : '';
       link.download = `tarjima${suffix}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
+      renderCanvas();
     });
 
     downloadAllZipBtn.addEventListener('click', async () => {
@@ -1042,7 +1278,7 @@ Return ONLY a valid JSON array (if no text exists, return []):
         offCanvas.width = img.width;
         offCanvas.height = img.height;
         const offCtx = offCanvas.getContext('2d');
-        drawBlocksOnContext(offCtx, img, blocks);
+        drawBlocksOnContext(offCtx, img, blocks, false);
 
         const pngBase64 = offCanvas.toDataURL('image/png').split(',')[1];
         const pageNumStr = String(p).padStart(3, '0');
