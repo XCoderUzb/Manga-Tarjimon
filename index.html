@@ -7,6 +7,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -18,6 +19,7 @@
       --primary-hover: #2563eb;
       --success: #10b981;
       --warning: #f59e0b;
+      --danger: #ef4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -40,7 +42,7 @@
     }
     h1 { font-size: 1.4rem; font-weight: 700; }
     .api-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    input[type="password"], input[type="text"], input[type="number"], select {
+    input[type="password"], input[type="text"], select {
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--text);
@@ -57,7 +59,7 @@
       padding: 8px 14px;
       border-radius: 8px;
       font-weight: 600;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       cursor: pointer;
       transition: 0.2s;
     }
@@ -65,17 +67,18 @@
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.success { background: var(--success); }
     button.warning { background: var(--warning); color: #0f172a; }
+    button.danger { background: var(--danger); }
     button.secondary { background: var(--card); border: 1px solid var(--border); }
 
     .upload-zone {
       border: 2px dashed var(--border);
       background: var(--card);
       border-radius: 12px;
-      padding: 26px 20px;
+      padding: 24px 20px;
       text-align: center;
       cursor: pointer;
       transition: 0.2s;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .upload-zone:hover, .upload-zone.dragover {
       border-color: var(--primary);
@@ -85,20 +88,64 @@
 
     .pdf-nav {
       display: none;
+      flex-wrap: wrap;
       align-items: center;
-      justify-content: center;
-      gap: 14px;
+      justify-content: space-between;
+      gap: 12px;
       background: var(--card);
-      padding: 10px 16px;
+      padding: 12px 16px;
       border-radius: 10px;
       border: 1px solid var(--border);
       margin-bottom: 16px;
+    }
+    .nav-center { display: flex; align-items: center; gap: 12px; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #10b98133;
+      color: #6ee7b7;
+      border: 1px solid #10b981;
+    }
+    .badge.pending {
+      background: #334155;
+      color: #cbd5e1;
+      border-color: #475569;
+    }
+
+    .progress-wrap {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+    }
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--success);
+      transition: width 0.3s ease;
     }
 
     .controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
       margin-bottom: 20px;
       background: var(--card);
@@ -254,15 +301,35 @@
       <input type="file" id="fileInput" accept="image/*,application/pdf" hidden />
     </div>
 
+    <!-- PDF sahifalar navigatsiyasi va Barchasini tarjima qilish -->
     <div class="pdf-nav" id="pdfNav">
-      <button id="prevPageBtn" class="secondary">⬅️ Oldingi</button>
-      <span id="pageIndicator" style="font-weight: 600;">Sahifa: 1 / 1</span>
-      <button id="nextPageBtn" class="secondary">Keyingi ➡️</button>
+      <div class="nav-center">
+        <button id="prevPageBtn" class="secondary">⬅️ Oldingi</button>
+        <span id="pageIndicator" style="font-weight: 600;">Sahifa: 1 / 1</span>
+        <span id="pageStatusBadge" class="badge pending">Tarjima qilinmagan</span>
+        <button id="nextPageBtn" class="secondary">Keyingi ➡️</button>
+      </div>
+      <div class="nav-center">
+        <button id="translateAllGeminiBtn">📚 Barchasini Tarjima (Gemini)</button>
+        <button id="translateAllBrowserBtn" class="warning">🌐 Barchasini (Brauzer 18+)</button>
+        <button id="downloadAllZipBtn" class="success">📦 Barchasini ZIP yuklash</button>
+      </div>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-header">
+        <span id="progressText">Tayyorlanmoqda: 0 / 0</span>
+        <button id="stopBatchBtn" class="danger" style="padding: 4px 10px; font-size: 0.78rem;">⏹ To'xtatish</button>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
     </div>
 
     <div class="controls" id="controlsBar" style="display: none;">
-      <button id="translateGeminiBtn">✨ Gemini AI Tarjima</button>
-      <button id="translateBrowserBtn" class="warning">🌐 Brauzerda Tarjima (18+ / Cheklovsiz)</button>
+      <button id="translateGeminiBtn">✨ Shu sahifani (Gemini)</button>
+      <button id="translateBrowserBtn" class="warning">🌐 Shu sahifani (Brauzer)</button>
 
       <div class="control-group">
         <label for="globalFontSelect">Asosiy shrift:</label>
@@ -280,7 +347,7 @@
         <input type="range" id="paddingRange" min="-5" max="18" value="3" />
       </div>
 
-      <button id="downloadBtn" class="success" style="margin-left: auto;" disabled>⬇️ Yuklab olish</button>
+      <button id="downloadBtn" class="success" style="margin-left: auto;">⬇️ Shu sahifani yuklash</button>
     </div>
 
     <div class="workspace" id="workspace" style="display: none;">
@@ -290,7 +357,7 @@
       <div class="sidebar">
         <h2>💬 Tarjima qilingan matnlar</h2>
         <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">
-          Har bir matnning o'lchamini, shriftini va rangini alohida sozlashingiz mumkin:
+          Har bir matnni o'zgartirsangiz, o'sha sahifa xotirasida avtomatik saqlanadi:
         </p>
         <div id="bubblesList"></div>
       </div>
@@ -309,6 +376,14 @@
     const prevPageBtn = document.getElementById('prevPageBtn');
     const nextPageBtn = document.getElementById('nextPageBtn');
     const pageIndicator = document.getElementById('pageIndicator');
+    const pageStatusBadge = document.getElementById('pageStatusBadge');
+    const translateAllGeminiBtn = document.getElementById('translateAllGeminiBtn');
+    const translateAllBrowserBtn = document.getElementById('translateAllBrowserBtn');
+    const downloadAllZipBtn = document.getElementById('downloadAllZipBtn');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressText = document.getElementById('progressText');
+    const progressFill = document.getElementById('progressFill');
+    const stopBatchBtn = document.getElementById('stopBatchBtn');
     const controlsBar = document.getElementById('controlsBar');
     const translateGeminiBtn = document.getElementById('translateGeminiBtn');
     const translateBrowserBtn = document.getElementById('translateBrowserBtn');
@@ -328,11 +403,13 @@
     let currentMimeType = 'image/jpeg';
     let translatedBlocks = [];
 
+    // Ko'p sahifali PDF xotirasi: { [pageNum]: { dataUrl, blocks, translated } }
     let pdfDoc = null;
     let currentPdfPage = 1;
     let totalPdfPages = 1;
+    let pagesStore = {};
+    let stopBatchFlag = false;
 
-    // Mavjud shriftlar ro'yxati
     let availableFonts = [
       { label: 'Komiks (Comic Neue)', value: "'Comic Neue', cursive" },
       { label: 'Zamonaviy (Inter)', value: "'Inter', sans-serif" },
@@ -349,7 +426,6 @@
       showStatus('API kalit brauzer xotirasiga saqlandi!', 'info');
     });
 
-    // Shriftlarni yuklash va ro'yxatlarni yangilash
     async function loadSavedFonts() {
       const savedFonts = JSON.parse(localStorage.getItem('custom_manga_fonts') || '[]');
       for (const f of savedFonts) {
@@ -357,9 +433,7 @@
       }
       try {
         const res = await fetch('fonts/manga.ttf', { method: 'HEAD' });
-        if (res.ok) {
-          await registerFontFace('GitHub Manga Font', 'fonts/manga.ttf', false);
-        }
+        if (res.ok) await registerFontFace('GitHub Manga Font', 'fonts/manga.ttf', false);
       } catch (e) {}
     }
 
@@ -381,6 +455,7 @@
         if (saveToStorage) {
           globalFontSelect.value = fontVal;
           translatedBlocks.forEach(b => b.font = fontVal);
+          saveCurrentPageState();
           const savedFonts = JSON.parse(localStorage.getItem('custom_manga_fonts') || '[]');
           savedFonts.push({ name: fontName, dataUrl: url });
           localStorage.setItem('custom_manga_fonts', JSON.stringify(savedFonts));
@@ -400,7 +475,7 @@
       const reader = new FileReader();
       reader.onload = async (ev) => {
         await registerFontFace(fontName, ev.target.result, true);
-        showStatus(`"${fontName}" shrifti yuklandi va barcha ro'yxatlarga qo'shildi!`, 'info');
+        showStatus(`"${fontName}" shrifti yuklandi va saqlandi!`, 'info');
       };
       reader.readAsDataURL(file);
     });
@@ -416,7 +491,6 @@
       statusBox.className = 'status';
     }
 
-    // Rasm yoki PDF yuklash
     uploadZone.addEventListener('click', () => fileInput.click());
     uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
     uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
@@ -431,6 +505,7 @@
 
     async function handleFile(file) {
       hideStatus();
+      pagesStore = {};
       if (file.type === 'application/pdf') {
         showStatus('⏳ PDF fayl ochilmoqda...', 'info');
         const arrayBuffer = await file.arrayBuffer();
@@ -438,72 +513,94 @@
         totalPdfPages = pdfDoc.numPages;
         currentPdfPage = 1;
         pdfNav.style.display = 'flex';
-        await renderPdfPage(currentPdfPage);
+        await showPdfPage(currentPdfPage);
       } else if (file.type.startsWith('image/')) {
         pdfDoc = null;
         pdfNav.style.display = 'none';
         currentMimeType = file.type;
         const reader = new FileReader();
-        reader.onload = (e) => loadImageFromDataUrl(e.target.result);
+        reader.onload = (e) => loadImageFromDataUrl(e.target.result, []);
         reader.readAsDataURL(file);
       } else {
         showStatus('Faqat rasm yoki PDF fayl yuklang!', 'error');
       }
     }
 
-    async function renderPdfPage(pageNum) {
-      showStatus(`⏳ PDF ${pageNum}-sahifa tayyorlanmoqda...`, 'info');
+    // PDF sahifani rasmga aylantirib olish (xotiradan yoki yangidan)
+    async function getPdfPageDataUrl(pageNum) {
+      if (pagesStore[pageNum]?.dataUrl) {
+        return pagesStore[pageNum].dataUrl;
+      }
       const page = await pdfDoc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 2.0 });
+      const viewport = page.getViewport({ scale: 1.8 });
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
       tempCanvas.width = viewport.width;
       tempCanvas.height = viewport.height;
-
       await page.render({ canvasContext: tempCtx, viewport }).promise;
+      const dataUrl = tempCanvas.toDataURL('image/jpeg', 0.9);
+      if (!pagesStore[pageNum]) pagesStore[pageNum] = { dataUrl, blocks: [], translated: false };
+      else pagesStore[pageNum].dataUrl = dataUrl;
+      return dataUrl;
+    }
+
+    async function showPdfPage(pageNum) {
+      currentPdfPage = pageNum;
+      const dataUrl = await getPdfPageDataUrl(pageNum);
+      const stored = pagesStore[pageNum] || { blocks: [], translated: false };
+
       pageIndicator.textContent = `Sahifa: ${pageNum} / ${totalPdfPages}`;
       prevPageBtn.disabled = pageNum <= 1;
       nextPageBtn.disabled = pageNum >= totalPdfPages;
+
+      if (stored.translated) {
+        pageStatusBadge.textContent = `✅ Tarjima qilingan (${stored.blocks.length})`;
+        pageStatusBadge.className = 'badge';
+      } else {
+        pageStatusBadge.textContent = 'Tarjima qilinmagan';
+        pageStatusBadge.className = 'badge pending';
+      }
+
       currentMimeType = 'image/jpeg';
-      loadImageFromDataUrl(tempCanvas.toDataURL('image/jpeg', 0.92));
-      hideStatus();
+      loadImageFromDataUrl(dataUrl, stored.blocks);
+    }
+
+    function saveCurrentPageState() {
+      if (pdfDoc && pagesStore[currentPdfPage]) {
+        pagesStore[currentPdfPage].blocks = translatedBlocks;
+        pagesStore[currentPdfPage].translated = translatedBlocks.length > 0;
+        pageStatusBadge.textContent = `✅ Tarjima qilingan (${translatedBlocks.length})`;
+        pageStatusBadge.className = 'badge';
+      }
     }
 
     prevPageBtn.addEventListener('click', () => {
-      if (currentPdfPage > 1) { currentPdfPage--; renderPdfPage(currentPdfPage); }
+      if (currentPdfPage > 1) showPdfPage(currentPdfPage - 1);
     });
     nextPageBtn.addEventListener('click', () => {
-      if (currentPdfPage < totalPdfPages) { currentPdfPage++; renderPdfPage(currentPdfPage); }
+      if (currentPdfPage < totalPdfPages) showPdfPage(currentPdfPage + 1);
     });
 
-    function loadImageFromDataUrl(dataUrl) {
+    function loadImageFromDataUrl(dataUrl, blocks = []) {
       currentBase64 = dataUrl.split(',')[1];
       const img = new Image();
       img.onload = () => {
         originalImage = img;
-        translatedBlocks = [];
-        bubblesList.innerHTML = '';
+        translatedBlocks = blocks;
         canvas.width = img.width;
         canvas.height = img.height;
-        ctx.drawImage(img, 0, 0);
         controlsBar.style.display = 'flex';
         workspace.style.display = 'grid';
-        downloadBtn.disabled = true;
+        renderSidebar();
+        renderCanvas();
       };
       img.src = dataUrl;
     }
 
-    // GEMINI AI TARJIMA
-    translateGeminiBtn.addEventListener('click', async () => {
+    // Yagona sahifa uchun Gemini tarjima funksiyasi (qayta ishlatiluvchi)
+    async function callGeminiForImage(base64Data, mimeType) {
       const apiKey = apiKeyInput.value.trim();
-      if (!apiKey) {
-        return showStatus('Gemini rejimi uchun API kalitni kiriting yoki "🌐 Brauzerda Tarjima" tugmasidan foydalaning!', 'warn');
-      }
-      if (!currentBase64) return;
-
-      setLoading(true);
-      showStatus('⏳ Gemini AI rasmni tahlil qilmoqda...', 'info');
-
+      const selectedModel = modelSelect.value;
       const prompt = `Analyze this manga/manhwa page. Detect all English speech bubbles, narration boxes, and dialogue text.
 For each text block:
 1. Extract original English text.
@@ -514,113 +611,212 @@ For each text block:
 Return ONLY a valid JSON array:
 [{"original":"...", "uzbek":"...", "box_2d":[ymin,xmin,ymax,xmax], "bg_color":"#ffffff", "text_color":"#000000"}]`;
 
-      try {
-        const selectedModel = modelSelect.value;
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{
-              parts: [
-                { text: prompt },
-                { inline_data: { mime_type: currentMimeType, data: currentBase64 } }
-              ]
-            }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: "application/json"
-            }
-          })
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || 'API xatoligi');
+
+      const candidate = data.candidates?.[0];
+      if (!candidate || candidate.finishReason === 'SAFETY' || !candidate.content) {
+        return { blocked: true, blocks: [] };
+      }
+
+      const rawText = candidate.content.parts[0].text;
+      const parsed = JSON.parse(rawText);
+      const defaultFont = globalFontSelect.value;
+      return {
+        blocked: false,
+        blocks: parsed.map(b => ({ ...b, font: defaultFont, fontSize: null }))
+      };
+    }
+
+    // Yagona sahifa uchun Brauzer OCR tarjima funksiyasi
+    async function callBrowserOcrForDataUrl(dataUrl) {
+      const img = new Image();
+      await new Promise(r => { img.onload = r; img.src = dataUrl; });
+
+      const worker = await Tesseract.createWorker('eng');
+      const { data } = await worker.recognize(img);
+      await worker.terminate();
+
+      const validBlocks = data.blocks.filter(b => {
+        const clean = b.text.replace(/[^a-zA-Z]/g, '');
+        return clean.length >= 2 && b.confidence > 45;
+      });
+
+      const defaultFont = globalFontSelect.value;
+      const result = [];
+      for (const block of validBlocks) {
+        const cleanText = block.text.replace(/\n+/g, ' ').trim();
+        const uzbekText = await translateTextFree(cleanText);
+        const { x0, y0, x1, y1 } = block.bbox;
+        result.push({
+          original: cleanText,
+          uzbek: uzbekText,
+          box_2d: [
+            (y0 / img.height) * 1000,
+            (x0 / img.width) * 1000,
+            (y1 / img.height) * 1000,
+            (x1 / img.width) * 1000
+          ],
+          bg_color: '#ffffff',
+          text_color: '#000000',
+          font: defaultFont,
+          fontSize: null
         });
+      }
+      return result;
+    }
 
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error?.message || 'API xatoligi');
+    // BARCHA SAHIFALARNI TARJIMA QILISH (GEMINI)
+    translateAllGeminiBtn.addEventListener('click', async () => {
+      if (!pdfDoc) return;
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) return showStatus('Avval Gemini API kalitini kiriting!', 'warn');
 
-        const candidate = data.candidates?.[0];
-        if (!candidate || candidate.finishReason === 'SAFETY' || !candidate.content) {
-          showStatus('⚠️ Gemini bu sahifani chekladi (18+ kontent). "🌐 Brauzerda Tarjima" tugmasini bosing!', 'warn');
-          setLoading(false);
-          return;
+      stopBatchFlag = false;
+      setLoading(true);
+      progressWrap.style.display = 'block';
+
+      for (let p = 1; p <= totalPdfPages; p++) {
+        if (stopBatchFlag) {
+          showStatus(`⏹ Jarayon ${p - 1}-sahifada to'xtatildi.`, 'warn');
+          break;
         }
 
-        const rawText = candidate.content.parts[0].text;
-        const parsed = JSON.parse(rawText);
-        const defaultFont = globalFontSelect.value;
+        progressText.textContent = `⏳ Gemini tarjima qilmoqda: ${p} / ${totalPdfPages} sahifa...`;
+        progressFill.style.width = `${Math.round(((p - 1) / totalPdfPages) * 100)}%`;
 
-        translatedBlocks = parsed.map(b => ({
-          ...b,
-          font: defaultFont,
-          fontSize: null // null = avtomatik moslashuv
-        }));
+        // Agar bu sahifa allaqachon tarjima qilingan bo'lsa, qayta API sarflamaymiz
+        if (pagesStore[p]?.translated) continue;
 
-        if (!translatedBlocks.length) {
-          showStatus('Matn topilmadi. "🌐 Brauzerda Tarjima" tugmasini sinab ko\'ring.', 'warn');
+        try {
+          const dataUrl = await getPdfPageDataUrl(p);
+          const base64 = dataUrl.split(',')[1];
+          const res = await callGeminiForImage(base64, 'image/jpeg');
+
+          if (res.blocked) {
+            // Agar Gemini 18+ deb rad etsa, avtomatik brauzer OCR bilan tarjima qilib ketadi!
+            progressText.textContent = `⚠️ ${p}-sahifa cheklandi, Brauzer OCR orqali tarjima qilinmoqda...`;
+            const fallbackBlocks = await callBrowserOcrForDataUrl(dataUrl);
+            pagesStore[p] = { dataUrl, blocks: fallbackBlocks, translated: true };
+          } else {
+            pagesStore[p] = { dataUrl, blocks: res.blocks, translated: true };
+          }
+
+          // Agar foydalanuvchi aynan shu sahifani ko'rib turgan bo'lsa ekranni yangilash
+          if (currentPdfPage === p) await showPdfPage(p);
+
+          // Bepul API limitiga (RPM) urilmaslik uchun 1.2 soniya pauza
+          await new Promise(r => setTimeout(r, 1200));
+        } catch (err) {
+          showStatus(`❌ ${p}-sahifada xatolik: ${err.message}. Jarayon to'xtadi.`, 'error');
+          break;
+        }
+      }
+
+      progressFill.style.width = '100%';
+      if (!stopBatchFlag) {
+        progressText.textContent = `✅ Barcha ${totalPdfPages} ta sahifa tarjima qilindi! Endi sahifalarni ko'rib chiqishingiz mumkin.`;
+        showStatus(`🎉 Tayyor! Barcha ${totalPdfPages} ta sahifa tarjima qilindi.`, 'info');
+      }
+      await showPdfPage(currentPdfPage);
+      setLoading(false);
+    });
+
+    // BARCHA SAHIFALARNI TARJIMA QILISH (BRAUZER 18+)
+    translateAllBrowserBtn.addEventListener('click', async () => {
+      if (!pdfDoc) return;
+      stopBatchFlag = false;
+      setLoading(true);
+      progressWrap.style.display = 'block';
+
+      for (let p = 1; p <= totalPdfPages; p++) {
+        if (stopBatchFlag) {
+          showStatus(`⏹ Jarayon ${p - 1}-sahifada to'xtatildi.`, 'warn');
+          break;
+        }
+        if (pagesStore[p]?.translated) continue;
+
+        progressText.textContent = `⏳ Brauzer OCR tarjima qilmoqda: ${p} / ${totalPdfPages} sahifa...`;
+        progressFill.style.width = `${Math.round(((p - 1) / totalPdfPages) * 100)}%`;
+
+        const dataUrl = await getPdfPageDataUrl(p);
+        const blocks = await callBrowserOcrForDataUrl(dataUrl);
+        pagesStore[p] = { dataUrl, blocks, translated: true };
+
+        if (currentPdfPage === p) await showPdfPage(p);
+      }
+
+      progressFill.style.width = '100%';
+      if (!stopBatchFlag) {
+        progressText.textContent = `✅ Barcha ${totalPdfPages} ta sahifa brauzerda tarjima qilindi!`;
+        showStatus(`🎉 Tayyor! Barcha ${totalPdfPages} ta sahifa tarjima qilindi.`, 'info');
+      }
+      await showPdfPage(currentPdfPage);
+      setLoading(false);
+    });
+
+    stopBatchBtn.addEventListener('click', () => {
+      stopBatchFlag = true;
+      progressText.textContent = '⏹ To\'xtatilmoqda, joriy sahifa tugashini kuting...';
+    });
+
+    // SHU SAHIFANI TARJIMA QILISH (GEMINI)
+    translateGeminiBtn.addEventListener('click', async () => {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) return showStatus('API kalitni kiriting!', 'warn');
+      if (!currentBase64) return;
+
+      setLoading(true);
+      showStatus('⏳ Gemini AI ushbu sahifani tarjima qilmoqda...', 'info');
+      try {
+        const res = await callGeminiForImage(currentBase64, currentMimeType);
+        if (res.blocked) {
+          showStatus('⚠️ Gemini bu sahifani chekladi (18+). "🌐 Shu sahifani (Brauzer)" tugmasini bosing!', 'warn');
         } else {
-          showStatus(`✅ Gemini ${translatedBlocks.length} ta matn blokini tarjima qildi!`, 'info');
+          translatedBlocks = res.blocks;
+          saveCurrentPageState();
           renderSidebar();
           renderCanvas();
-          downloadBtn.disabled = false;
+          showStatus(`✅ ${translatedBlocks.length} ta matn bloki tarjima qilindi!`, 'info');
         }
       } catch (err) {
-        showStatus(`Xatolik: ${err.message}. "🌐 Brauzerda Tarjima" tugmasidan foydalanishingiz mumkin.`, 'error');
+        showStatus('Xatolik: ' + err.message, 'error');
       } finally {
         setLoading(false);
       }
     });
 
-    // BRAUZERDA TARJIMA (18+ / Cheklovsiz)
+    // SHU SAHIFANI TARJIMA QILISH (BRAUZER)
     translateBrowserBtn.addEventListener('click', async () => {
       if (!originalImage) return;
       setLoading(true);
-      showStatus('⏳ Brauzer rasm ichidagi matnlarni o\'qimoqda (Tesseract OCR)... Bir oz kuting.', 'info');
-
+      showStatus('⏳ Brauzer ushbu sahifani o\'qimoqda...', 'info');
       try {
-        const worker = await Tesseract.createWorker('eng');
-        const { data } = await worker.recognize(canvas);
-        await worker.terminate();
-
-        const validBlocks = data.blocks.filter(b => {
-          const clean = b.text.replace(/[^a-zA-Z]/g, '');
-          return clean.length >= 2 && b.confidence > 45;
-        });
-
-        if (!validBlocks.length) {
-          showStatus('Brauzer OCR rasmda aniq inglizcha matn topa olmadi.', 'warn');
-          setLoading(false);
-          return;
-        }
-
-        showStatus(`⏳ ${validBlocks.length} ta matn topildi. O'zbek tiliga tarjima qilinmoqda...`, 'info');
-        const defaultFont = globalFontSelect.value;
-        translatedBlocks = [];
-
-        for (const block of validBlocks) {
-          const cleanText = block.text.replace(/\n+/g, ' ').trim();
-          const uzbekText = await translateTextFree(cleanText);
-          const { x0, y0, x1, y1 } = block.bbox;
-
-          translatedBlocks.push({
-            original: cleanText,
-            uzbek: uzbekText,
-            box_2d: [
-              (y0 / canvas.height) * 1000,
-              (x0 / canvas.width) * 1000,
-              (y1 / canvas.height) * 1000,
-              (x1 / canvas.width) * 1000
-            ],
-            bg_color: '#ffffff',
-            text_color: '#000000',
-            font: defaultFont,
-            fontSize: null
-          });
-        }
-
-        showStatus(`✅ Brauzer orqali ${translatedBlocks.length} ta matn bloki tarjima qilindi!`, 'info');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        translatedBlocks = await callBrowserOcrForDataUrl(dataUrl);
+        saveCurrentPageState();
         renderSidebar();
         renderCanvas();
-        downloadBtn.disabled = false;
+        showStatus(`✅ Brauzer ${translatedBlocks.length} ta matn blokini tarjima qildi!`, 'info');
       } catch (err) {
-        showStatus('Brauzer OCR xatoligi: ' + err.message, 'error');
+        showStatus('Xatolik: ' + err.message, 'error');
       } finally {
         setLoading(false);
       }
@@ -642,9 +838,10 @@ Return ONLY a valid JSON array:
     function setLoading(isLoading) {
       translateGeminiBtn.disabled = isLoading;
       translateBrowserBtn.disabled = isLoading;
+      translateAllGeminiBtn.disabled = isLoading;
+      translateAllBrowserBtn.disabled = isLoading;
     }
 
-    // Yon panel: Har bir matn uchun alohida shrift, o'lcham va rang boshqaruvi
     function renderSidebar() {
       bubblesList.innerHTML = '';
       translatedBlocks.forEach((block, index) => {
@@ -674,42 +871,43 @@ Return ONLY a valid JSON array:
           </div>
         `;
 
-        // Matn tahrirlash
         item.querySelector('textarea').addEventListener('input', (e) => {
           translatedBlocks[index].uzbek = e.target.value;
+          saveCurrentPageState();
           renderCanvas();
         });
 
-        // Alohida shrift tanlash
         item.querySelector('.item-font').addEventListener('change', (e) => {
           translatedBlocks[index].font = e.target.value;
+          saveCurrentPageState();
           renderCanvas();
         });
 
-        // O'lchamni kichraytirish
         const sizeSpan = item.querySelector('.size-val');
         item.querySelector('.dec-size').addEventListener('click', () => {
           const current = translatedBlocks[index].fontSize || 18;
           translatedBlocks[index].fontSize = Math.max(8, current - 2);
           sizeSpan.textContent = `${translatedBlocks[index].fontSize}px`;
+          saveCurrentPageState();
           renderCanvas();
         });
 
-        // O'lchamni kattalashtirish
         item.querySelector('.inc-size').addEventListener('click', () => {
           const current = translatedBlocks[index].fontSize || 18;
           translatedBlocks[index].fontSize = Math.min(80, current + 2);
           sizeSpan.textContent = `${translatedBlocks[index].fontSize}px`;
+          saveCurrentPageState();
           renderCanvas();
         });
 
-        // Fon va matn rangi
         item.querySelector('.bg-col').addEventListener('input', (e) => {
           translatedBlocks[index].bg_color = e.target.value;
+          saveCurrentPageState();
           renderCanvas();
         });
         item.querySelector('.txt-col').addEventListener('input', (e) => {
           translatedBlocks[index].text_color = e.target.value;
+          saveCurrentPageState();
           renderCanvas();
         });
 
@@ -717,30 +915,28 @@ Return ONLY a valid JSON array:
       });
     }
 
-    function renderCanvas() {
-      if (!originalImage) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(originalImage, 0, 0);
-
+    function drawBlocksOnContext(targetCtx, imgObj, blocksListToDraw) {
+      targetCtx.clearRect(0, 0, imgObj.width, imgObj.height);
+      targetCtx.drawImage(imgObj, 0, 0);
       const pad = parseInt(paddingRange.value, 10);
 
-      translatedBlocks.forEach((block) => {
+      blocksListToDraw.forEach((block) => {
         if (!block.box_2d || block.box_2d.length !== 4) return;
         const [ymin, xmin, ymax, xmax] = block.box_2d;
 
-        const x = (xmin / 1000) * canvas.width - pad;
-        const y = (ymin / 1000) * canvas.height - pad;
-        const w = ((xmax - xmin) / 1000) * canvas.width + pad * 2;
-        const h = ((ymax - ymin) / 1000) * canvas.height + pad * 2;
+        const x = (xmin / 1000) * imgObj.width - pad;
+        const y = (ymin / 1000) * imgObj.height - pad;
+        const w = ((xmax - xmin) / 1000) * imgObj.width + pad * 2;
+        const h = ((ymax - ymin) / 1000) * imgObj.height + pad * 2;
 
-        ctx.fillStyle = block.bg_color || '#ffffff';
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, 10);
-        ctx.fill();
+        targetCtx.fillStyle = block.bg_color || '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.roundRect(x, y, w, h, 10);
+        targetCtx.fill();
 
         const blockFont = block.font || globalFontSelect.value;
         drawWrappedText(
-          ctx,
+          targetCtx,
           block.uzbek,
           x + 4,
           y + 4,
@@ -753,23 +949,28 @@ Return ONLY a valid JSON array:
       });
     }
 
-    function drawWrappedText(ctx, text, x, y, maxWidth, maxHeight, color, fontFamily, manualFontSize = null) {
+    function renderCanvas() {
+      if (!originalImage) return;
+      drawBlocksOnContext(ctx, originalImage, translatedBlocks);
+    }
+
+    function drawWrappedText(targetCtx, text, x, y, maxWidth, maxHeight, color, fontFamily, manualFontSize = null) {
       if (!text || maxWidth <= 10 || maxHeight <= 10) return;
-      ctx.fillStyle = color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      targetCtx.fillStyle = color;
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
 
       let fontSize = manualFontSize || Math.min(Math.floor(maxHeight / 2), 28);
       let lines = [];
 
       if (manualFontSize) {
-        ctx.font = `bold ${fontSize}px ${fontFamily}`;
-        lines = wrapLines(ctx, text, maxWidth);
+        targetCtx.font = `bold ${fontSize}px ${fontFamily}`;
+        lines = wrapLines(targetCtx, text, maxWidth);
       } else {
         const minFontSize = 9;
         while (fontSize >= minFontSize) {
-          ctx.font = `bold ${fontSize}px ${fontFamily}`;
-          lines = wrapLines(ctx, text, maxWidth);
+          targetCtx.font = `bold ${fontSize}px ${fontFamily}`;
+          lines = wrapLines(targetCtx, text, maxWidth);
           if (lines.length * (fontSize * 1.2) <= maxHeight) break;
           fontSize--;
         }
@@ -779,18 +980,18 @@ Return ONLY a valid JSON array:
       let startY = y + (maxHeight - lines.length * lineHeight) / 2 + lineHeight / 2;
 
       lines.forEach((line) => {
-        ctx.fillText(line, x + maxWidth / 2, startY);
+        targetCtx.fillText(line, x + maxWidth / 2, startY);
         startY += lineHeight;
       });
     }
 
-    function wrapLines(ctx, text, maxWidth) {
+    function wrapLines(targetCtx, text, maxWidth) {
       const words = text.split(/\s+/);
       const lines = [];
       let currentLine = words[0] || '';
       for (let i = 1; i < words.length; i++) {
         const word = words[i];
-        if (ctx.measureText(currentLine + ' ' + word).width < maxWidth) {
+        if (targetCtx.measureText(currentLine + ' ' + word).width < maxWidth) {
           currentLine += ' ' + word;
         } else {
           lines.push(currentLine);
@@ -801,10 +1002,10 @@ Return ONLY a valid JSON array:
       return lines;
     }
 
-    // Asosiy shrift o'zgarganda barcha bloklarni yangilash
     globalFontSelect.addEventListener('change', () => {
       const newFont = globalFontSelect.value;
       translatedBlocks.forEach(b => b.font = newFont);
+      saveCurrentPageState();
       renderSidebar();
       renderCanvas();
     });
@@ -817,6 +1018,37 @@ Return ONLY a valid JSON array:
       link.download = `tarjima${suffix}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
+    });
+
+    // BARCHA SAHIFALARNI ZIP QILIB YUKLAB OLISH
+    downloadAllZipBtn.addEventListener('click', async () => {
+      if (!pdfDoc) return;
+      showStatus('⏳ Barcha sahifalar ZIP arxivga yig\'ilmoqda...', 'info');
+      const zip = new JSZip();
+
+      for (let p = 1; p <= totalPdfPages; p++) {
+        const dataUrl = await getPdfPageDataUrl(p);
+        const blocks = pagesStore[p]?.blocks || [];
+        const img = new Image();
+        await new Promise(r => { img.onload = r; img.src = dataUrl; });
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = img.width;
+        offCanvas.height = img.height;
+        const offCtx = offCanvas.getContext('2d');
+        drawBlocksOnContext(offCtx, img, blocks);
+
+        const pngBase64 = offCanvas.toDataURL('image/png').split(',')[1];
+        const pageNumStr = String(p).padStart(3, '0');
+        zip.file(`sahifa-${pageNumStr}.png`, pngBase64, { base64: true });
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(content);
+      link.download = 'tarjima-qilingan-manga.zip';
+      link.click();
+      showStatus('✅ ZIP fayl tayyor bo\'ldi va yuklab olindi!', 'info');
     });
   </script>
 </body>
