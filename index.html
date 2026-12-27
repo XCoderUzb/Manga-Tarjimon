@@ -85,14 +85,7 @@ async function* pages(file,max){
   }
 }
 
-const PROMPT=`You are a professional Manhwa, Manhua and Manga translator. Translate all visible text into natural, fluent Uzbek (Latin script).
-- Translate meaning, tone, humor, emotion and each character's personality, not word-for-word. Use the surrounding panels and context. Never add, remove or invent information.
-- Keep sound effects (SFX), noises and visual symbols unchanged.
-- Keep names of characters, places, clans, organizations and titles consistent through the whole series. Use the established spelling, never change a name randomly, and follow the glossary strictly.
-- Translate martial arts, cultivation, magic, skills, ranks and fantasy terms according to context, always with the same wording.
-- System messages (RPG windows, status screens, quests, notifications, rewards, warnings, skills, attributes, levels, titles, items): translate fully and accurately. Keep numbers, statistics, symbols, percentages, ranks and formatting exactly as they are, use consistent terms, and never skip small system text.
-- Use correct Uzbek Latin orthography (oʻ, gʻ, sh, ch, ng). No Cyrillic, no Russian words.
-- Keep every line concise so it fits inside its speech bubble or window without overflowing.`;
+const PROMPT=`Find every speech bubble, narration box and meaningful text on this comic page. Translate the Japanese, Korean or English text into natural colloquial Uzbek (Latin script), keeping each character's tone. Return a JSON array of {"box_2d":[ymin,xmin,ymax,xmax],"uz":"translation"} with coordinates scaled 0-1000. The box must tightly cover the original text only. Skip sound effects and watermarks. Return [] if there is no text.`;
 
 async function translate(c){
   const data=c.toDataURL('image/jpeg',0.85).split(',')[1];
