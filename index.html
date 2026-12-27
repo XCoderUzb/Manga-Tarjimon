@@ -89,10 +89,47 @@ const PROMPT=`Find every speech bubble, narration box and meaningful text on thi
 
 async function translate(c){
   const data=c.toDataURL('image/jpeg',0.85).split(',')[1];
-  const d=await api($('model').value+':generateContent',{contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data}},{text:PROMPT}]}],generationConfig:{responseMimeType:'application/json'}});
-  const t=(d.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
-  if(!t)throw new Error('Model javob bermadi (sahifa bloklangan bo‘lishi mumkin)');
-  return JSON.parse(t);
+  const schema={type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:{type:'ARRAY',items:{type:'INTEGER'}},uz:{type:'STRING'}},required:['box_2d','uz']}};
+  for(let i=0;i<3;i++){
+    const d=await api($('model').value+':generateContent',{contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data}},{text:PROMPT}]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0.2+i*0.3}});
+    const t=(d.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+    try{return JSON.parse(t)}catch(e){say('Javob buzuq keldi, qayta urinilmoqda…')}
+  }
+  return null;
+}
+
+// Matn atrofidagi oq pufakchani topadi; chegaradan "oqib ketsa" null qaytaradi
+function bubble(x,c,l,t,w,h){
+  const X=Math.max(0,Math.round(l-w*.6)),Y=Math.max(0,Math.round(t-h*.6));
+  const W=Math.min(c.width,Math.round(l+w*1.6))-X,H=Math.min(c.height,Math.round(t+h*1.6))-Y;
+  if(W<4||H<4)return null;
+  const d=x.getImageData(X,Y,W,H).data,seen=new Uint8Array(W*H);
+  const light=p=>d[p*4]*.3+d[p*4+1]*.6+d[p*4+2]*.1>215;
+  let best=null;
+  for(let y=Math.max(0,Math.round(t-Y));y<Math.min(H,t-Y+h);y+=3)
+    for(let q=Math.max(0,Math.round(l-X));q<Math.min(W,l-X+w);q+=3){
+      const start=y*W+q;
+      if(seen[start]||!light(start))continue;
+      const stack=[start],px=[];let edge=0,inside=0;seen[start]=1;
+      while(stack.length){
+        const p=stack.pop(),i=p%W,j=p/W|0;px.push(p);
+        if(i+X>=l&&i+X<=l+w&&j+Y>=t&&j+Y<=t+h)inside++;
+        if(!i||!j||i==W-1||j==H-1)edge++;
+        for(const n of [i?p-1:-1,i<W-1?p+1:-1,j?p-W:-1,j<H-1?p+W:-1])
+          if(n>=0&&!seen[n]&&light(n)){seen[n]=1;stack.push(n)}
+      }
+      if(!best||inside>best.inside)best={px,edge,inside};
+    }
+  if(!best||best.inside<w*h*.3||best.edge>(W+H)*.16)return null;
+  const rows=new Map();let x0=W,x1=0,y0=H,y1=0;
+  for(const p of best.px){
+    const i=p%W,j=p/W|0,r=rows.get(j)||[i,i];
+    r[0]=Math.min(r[0],i);r[1]=Math.max(r[1],i);rows.set(j,r);
+    x0=Math.min(x0,i);x1=Math.max(x1,i);y0=Math.min(y0,j);y1=Math.max(y1,j);
+  }
+  x.fillStyle='#fff';
+  for(const [j,[a,b]] of rows)x.fillRect(X+a,Y+j,b-a+1,1);
+  return {l:X+x0,t:Y+y0,w:x1-x0,h:y1-y0};
 }
 
 function wrap(x,text,w){
@@ -108,17 +145,25 @@ function draw(c,items){
   const x=c.getContext('2d');
   for(const {box_2d:b,uz} of items){
     if(!b||!uz)continue;
-    const pad=6,l=b[1]*c.width/1000-pad,t=b[0]*c.height/1000-pad,w=(b[3]-b[1])*c.width/1000+pad*2,h=(b[2]-b[0])*c.height/1000+pad*2;
-    const [r,g,bl]=x.getImageData(Math.max(0,l),Math.max(0,t),1,1).data;
-    x.fillStyle=`rgb(${r},${g},${bl})`;
-    x.beginPath();x.roundRect(l,t,w,h,Math.min(w,h)/4);x.fill();
-    let s=Math.round(c.width/32),lines;
+    let l=b[1]*c.width/1000,t=b[0]*c.height/1000,w=(b[3]-b[1])*c.width/1000,h=(b[2]-b[0])*c.height/1000,dark=false;
+    const found=bubble(x,c,l,t,w,h);
+    if(found){
+      // yozuv pufakcha markaziga, chetidan joy qoldirib
+      l=found.l+found.w*.1;t=found.t+found.h*.08;w=found.w*.8;h=found.h*.84;
+    }else{
+      const d=x.getImageData(l,t,Math.max(1,w),Math.max(1,h)).data,v=[];
+      for(let i=0;i<d.length;i+=4)v.push(d[i]*.3+d[i+1]*.6+d[i+2]*.1);
+      dark=v.sort((p,q)=>p-q)[v.length>>1]<90;
+      x.fillStyle=dark?'#000':'#fff';
+      x.fillRect(l-2,t-2,w+4,h+4);
+    }
+    let s=Math.round(c.width/55),lines;
     for(;;s--){
       x.font=`bold ${s}px "Comic Sans MS","Comic Neue",sans-serif`;
       lines=wrap(x,uz,w-8);
       if(s<=9||(lines.length*s*1.15<=h&&lines.every(q=>x.measureText(q).width<=w-8)))break;
     }
-    x.fillStyle=r*.3+g*.6+bl*.1>128?'#000':'#fff';
+    x.fillStyle=dark?'#fff':'#000';
     x.textAlign='center';x.textBaseline='middle';
     lines.forEach((q,i)=>x.fillText(q,l+w/2,t+h/2+(i-(lines.length-1)/2)*s*1.15));
   }
@@ -130,13 +175,15 @@ $('go').onclick=async()=>{
   if(!$('key').value.trim()||!f){say('Kalit va faylni tanlang.');return}
   if(!$('model').value){await loadModels();if(!$('model').value)return}
   $('go').disabled=true;$('save').hidden=true;done=[];$('out').replaceChildren();
+  const failed=[];
   try{
     for await(const [c,i,n] of pages(f,+$('max').value||1)){
       say(`${i}/${n}-sahifa tarjima qilinmoqda…`);
-      draw(c,await translate(c));
+      const items=await translate(c);
+      if(items)draw(c,items);else failed.push(i);
       done.push(c);$('out').append(c);
     }
-    say('Tayyor.');
+    say(failed.length?'Tayyor. Tarjima qilinmagan sahifalar: '+failed.join(', '):'Tayyor.');
   }catch(e){say('To‘xtadi: '+e.message)}
   $('go').disabled=false;$('save').hidden=!done.length;
 };
