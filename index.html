@@ -60,7 +60,7 @@ async function loadModels(){
   try{
     try{localStorage.setItem('gkey',$('key').value.trim())}catch(e){}
     const d=await api('models?pageSize=200');
-    const list=d.models.filter(m=>m.supportedGenerationMethods.includes('generateContent')&&/flash/.test(m.name)&&!/image|tts|live|audio/.test(m.name)).map(m=>m.name).sort().reverse();
+    const list=(d.models||[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/flash/.test(m.name)&&!/image|tts|live|audio/.test(m.name)).map(m=>m.name).sort().reverse();
     $('model').replaceChildren(...list.map(n=>new Option(n.replace('models/',''),n)));
     say('Kalit ishladi.');
   }catch(e){say('Kalit tekshirilmadi: '+e.message)}
