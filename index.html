@@ -54,7 +54,9 @@ async function api(path,body){
 }
 
 async function loadModels(){
-  if(!$('key').value.trim())return;
+  $('key').value=$('key').value.replace(/[^\x21-\x7e]/g,'');
+  if(!$('key').value)return;
+  say('Kalit tekshirilmoqda…');
   try{
     try{localStorage.setItem('gkey',$('key').value.trim())}catch(e){}
     const d=await api('models?pageSize=200');
@@ -125,7 +127,8 @@ function draw(c,items){
 let done=[];
 $('go').onclick=async()=>{
   const f=$('file').files[0];
-  if(!$('key').value.trim()||!$('model').value||!f){say('Kalit, model va faylni tanlang.');return}
+  if(!$('key').value.trim()||!f){say('Kalit va faylni tanlang.');return}
+  if(!$('model').value){await loadModels();if(!$('model').value)return}
   $('go').disabled=true;$('save').hidden=true;done=[];$('out').replaceChildren();
   try{
     for await(const [c,i,n] of pages(f,+$('max').value||1)){
